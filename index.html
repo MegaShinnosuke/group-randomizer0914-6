@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>グループ分けツール</title>
+<style>
+  :root {
+    --bg: #B0E0E6;
+    --btn: #B3F5DD;
+    --modal-bg: #ffffff;
+    --text: #000000;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "メイリオ", sans-serif;
+    padding: 15px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  h1 { text-align:center; font-size:1.8em; margin-bottom:10px;}
+  p { text-align:center; font-size:0.9em; margin-bottom:15px;}
+  button {
+    display:block; width:100%; padding:12px; margin:10px 0;
+    font-size:16px; background: var(--btn); border:none; border-radius:8px; cursor:pointer;
+  }
+  #nameGrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;}
+  .nameItem { display:flex; align-items:center; padding:6px 10px; border:1px solid #444; border-radius:6px; background:#fff; cursor:pointer; }
+  .nameItem.selected { background:#dcdcdc; }
+  .nameItem input[type="checkbox"] { width:16px; height:16px; accent-color:black; margin-right:8px; }
+
+  /* モーダル */
+  .overlay {
+    display:none; position:fixed; inset:0; background: rgba(0,0,0,0.5);
+    justify-content:center; align-items:flex-start; padding:24px 16px; box-sizing:border-box;
+  }
+  .modal {
+    background: var(--modal-bg); padding:18px; border-radius:12px; width:100%; max-width:400px; margin:24px 0;
+    box-shadow:0 8px 30px rgba(0,0,0,0.6); box-sizing:border-box;
+  }
+  .modal h2 { margin:0 0 12px 0; font-size:1.2em; }
+  .modal input { width:100%; height:40px; padding:6px 8px; margin:6px 0; border-radius:6px; border:1px solid #999; font-size:16px; }
+  .actions { display:flex; gap:12px; margin-top:16px;}
+  .actions button { flex:1; }
+  .actions .cancel { background:#ccc; color:#000; }
+  .actions .submit { background:#4CAF50; color:#fff; }
+
+  /* 削除チェックリスト2列 */
+  #deleteList { display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:400px; overflow:auto; }
+  #deleteList .deleteItem { display:flex; align-items:center; background:#f0f0f0; padding:6px; border-radius:6px; }
+  #deleteList .deleteItem input[type="checkbox"] { width:16px; height:16px; accent-color:black; margin-right:6px; }
+</style>
+</head>
+<body>
+
+<h1>グループ分けツール</h1>
+<p>チェックを入れた人だけでグループ分けできます（出力時に「ちゃん」が付きます）</p>
+
+<button onclick="openAddModal()">＋新規登録</button>
+<button onclick="openDeleteModal()">メンバー削除</button>
+
+<div id="nameGrid"></div>
+
+<button onclick="makeGroups()">👻 グループ作成</button>
+<button onclick="resetResult()">🗑 履歴リセット</button>
+<button onclick="copyResult()">✔️ 結果をコピー</button>
+
+<div id="result"></div>
+
+<!-- 新規登録モーダル -->
+<div id="addOverlay" class="overlay">
+  <div class="modal">
+    <h2>🆕 メンバー登録</h2>
+    <input type="text" id="newDisplay" placeholder="表示名を入力">
+    <input type="text" id="newOutput" placeholder="出力名を入力">
+    <div class="actions">
+      <button class="cancel" onclick="closeAddModal()">キャンセル</button>
+      <button class="submit" onclick="addMember()">登録する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 削除モーダル -->
+<div id="deleteOverlay" class="overlay">
+  <div class="modal">
+    <h2>⚠ メンバーを削除します</h2>
+    <div class="info">チェックを入れた人を削除します</div>
+    <div id="deleteList"></div>
+    <div class="actions">
+      <button class="cancel" onclick="closeDeleteModal()">閉じる</button>
+      <button class="submit" onclick="doDelete()">削除</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let members = [
+  { display:"Hei", output:"へいちゃん" },
+  { display:"sabaris", output:"さばちゃん" },
+  { display:"Lapis", output:"ラピちゃん" },
+  { display:"TAMA", output:"たまちゃん" },
+  { display:"しばじろう", output:"しばちゃん" },
+  { display:"カイ", output:"カイちゃん" },
+  { display:"しろ子", output:"しろちゃん" },
+  { display:"サクヤ", output:"わんわんサクちゃん" },
+  { display:"すい", output:"すいちゃん" },
+  { display:"たい", output:"たいちゃん" },
+  { display:"たかこっこ", output:"たかちゃん" },
+  { display:"ぬーえ", output:"ぬえちゃん" },
+  { display:"まみみ", output:"まみちゃん" },
+  { display:"まめしばぁぁぁ", output:"まめちゃん" },
+  { display:"み～こ", output:"み～ちゃん" },
+  { display:"めがむー", output:"めがちゃん" },
+  { display:"ももんが", output:"ももちゃん" },
+  { display:"りあ", output:"りあちゃん" },
+  { display:"アイリーン", output:"アイちゃん" },
+  { display:"コロボックル", output:"コロちゃん" },
+  { display:"ディ・マリア大佐", output:"ベジータちゃん" },
+  { display:"ミズキ", output:"ミズちゃん" },
+  { display:"メメノア", output:"メメちゃん" },
+  { display:"茶々", output:"ちゃちゃちゃん" },
+  { display:"Ren", output:"レンちゃん" },
+  { display:"シンノスケ", output:"しんちゃん" },
+  { display:"Echidna", output:"エキちゃん" }
+];
+
+// グリッド生成
+function renderGrid(){
+  const grid = document.getElementById("nameGrid");
+  grid.innerHTML="";
+  members.forEach((m,idx)=>{
+    const item = document.createElement("div"); item.className="nameItem";
+    const cb = document.createElement("input"); cb.type="checkbox"; cb.id="chk"+idx;
+    cb.addEventListener("change", ()=>item.classList.toggle("selected", cb.checked));
+    const label = document.createElement("label"); label.setAttribute("for","chk"+idx); label.textContent=m.display;
+    item.appendChild(cb); item.appendChild(label);
+    grid.appendChild(item);
+  });
+}
+renderGrid();
+
+// 新規登録
+function openAddModal(){ document.getElementById("addOverlay").style.display="flex"; }
+function closeAddModal(){ 
+  document.getElementById("addOverlay").style.display="none"; 
+  document.getElementById("newDisplay").value=""; 
+  document.getElementById("newOutput").value="";
+}
+function addMember(){
+  const d = document.getElementById("newDisplay").value.trim();
+  const o = document.getElementById("newOutput").value.trim();
+  if(!d||!o){ alert("両方入力してください"); return; }
+  if(members.some(m=>m.display===d)){ alert("同名のメンバーは追加できません"); return; }
+  members.push({ display:d, output:o+"ちゃん" });
+  renderGrid(); closeAddModal();
+}
+
+// 削除モーダル
+function openDeleteModal(){
+  const list = document.getElementById("deleteList");
+  list.innerHTML="";
+  members.forEach((m,idx)=>{
+    const div = document.createElement("div"); div.className="deleteItem";
+    const cb = document.createElement("input"); cb.type="checkbox"; cb.id="del"+idx;
+    const label = document.createElement("label"); label.setAttribute("for","del"+idx); label.textContent=m.display;
+    div.appendChild(cb); div.appendChild(label);
+    list.appendChild(div);
+  });
+  document.getElementById("deleteOverlay").style.display="flex";
+}
+function closeDeleteModal(){ document.getElementById("deleteOverlay").style.display="none"; }
+function doDelete(){
+  if(!confirm("このメンバーを削除しますか？")) return;
+  const newMembers = [];
+  members.forEach((m,idx)=>{
+    const cb = document.getElementById("del"+idx);
+    if(!cb.checked) newMembers.push(m);
+  });
+  members = newMembers; renderGrid(); closeDeleteModal();
+}
+
+// グループ分け（4人1グループ最大、5〜50人まで対応）
+function makeGroups(){
+  const checkedMembers=[];
+  members.forEach((m,idx)=>{ if(document.getElementById("chk"+idx).checked) checkedMembers.push(m.output); });
+  if(checkedMembers.length===0) return;
+
+  // シャッフル
+  for(let i=checkedMembers.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [checkedMembers[i],checkedMembers[j]]=[checkedMembers[j],checkedMembers[i]];
+  }
+
+  // グループ分けロジック
+  const groupSizes=[];
+  let rem = checkedMembers.length;
+  while(rem>0){
+    if(rem>=4) groupSizes.push(Math.min(4,rem)), rem-=Math.min(4,rem);
+    else groupSizes.push(rem), rem=0;
+  }
+  // 調整（5人→3,2 /6人→3,3 /9人→3,3,3 /10→4,3,3 /13→4,3,3,3 ...）
+  const adjustGroupSizes=(n)=>{
+    if(n===5)return [3,2]; if(n===6)return [3,3]; if(n===9)return [3,3,3]; if(n===10)return [4,3,3];
+    if(n===13)return [4,3,3,3]; if(n===14)return [4,4,3,3]; if(n===17)return [4,4,3,3,3]; return null;
+  };
+  const adj = adjustGroupSizes(checkedMembers.length);
+  if(adj){ let idx=0; groupSizes.length=0; adj.forEach(s=>groupSizes.push(s)); }
+
+  const groups=[];
+  let index=0;
+  groupSizes.forEach(size=>{ groups.push(checkedMembers.slice(index,index+size)); index+=size; });
+
+  const groupLabels="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const now=new Date();
+  const dateStr=now.toLocaleDateString("ja-JP",{year:"2-digit",month:"2-digit",day:"2-digit"})+" "+now.toTimeString().slice(0,5);
+
+  const stars="☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆"; //21個
+  let output=stars+"\n"+dateStr+" 時点\n※左の人から貼っていこー！\n\n";
+  groups.forEach((g,i)=>{ output+=`ｸﾞﾙｰﾌﾟ${groupLabels[i]}（${g.length}人）：${g.join("、")}\n-------------------------------\n`; });
+  output+="\n"+stars;
+
+  document.getElementById("result").innerText=output;
+}
+
+// リセット
+function resetResult(){ document.getElementById("result").innerText=""; }
+// コピー
+function copyResult(){ navigator.clipboard.writeText(document.getElementById("result").innerText).then(()=>alert("結果をコピーしました！")); }
+</script>
+</body>
+</html>
